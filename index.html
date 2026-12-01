@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Playverse — Lista gier</title>
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            font-family: system-ui, -apple-system, Arial, sans-serif;
+            background: #14171c;
+            color: #f1f5f9;
+            margin: 0;
+            padding: 36px 16px;
+        }
+        .portal-header {
+            max-width: 920px;
+            margin: 0 auto 28px auto;
+            text-align: center;
+        }
+        .portal-header h1 {
+            margin: 0 0 8px 0;
+            font-size: 32px;
+        }
+        .portal-header p {
+            margin: 0;
+            color: #94a3b8;
+            font-size: 15px;
+        }
+        .games-grid {
+            max-width: 920px;
+            margin: 0 auto;
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+            gap: 20px;
+        }
+        .game-card {
+            background: #1e242d;
+            border: 1px solid #334155;
+            border-radius: 12px;
+            padding: 22px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            gap: 16px;
+        }
+        .game-card h2 {
+            margin: 0 0 8px 0;
+            font-size: 20px;
+            color: #ffffff;
+        }
+        .game-card p {
+            margin: 0;
+            color: #cbd5e1;
+            font-size: 14px;
+            line-height: 1.5;
+        }
+        .play-btn {
+            display: inline-block;
+            text-align: center;
+            background: #16a34a;
+            color: #ffffff;
+            padding: 10px 16px;
+            text-decoration: none;
+            border-radius: 8px;
+            font-weight: 600;
+            font-size: 14px;
+        }
+        .play-btn:hover {
+            background: #15803d;
+        }
+        .play-btn.secondary {
+            background: #334155;
+        }
+        .play-btn.secondary:hover {
+            background: #475569;
+        }
+    </style>
+</head>
+<body>
+    <header class="portal-header">
+        <h1>Playverse — Gry przeglądarkowe</h1>
+        <p>Wybierz grę z listy i uruchom ją bezpośrednio w przeglądarce.</p>
+    </header>
+
+    <main class="games-grid">
+        <article class="game-card">
+            <div>
+                <h2>Nowa Ziemia</h2>
+                <p>Strategia ekonomiczna i rozwój osady: buduj drogi, łącz flagi, zarządzaj surowcami i broń granic.</p>
+            </div>
+            <a href="nowa-ziemia.html" class="play-btn">Zagraj w Nową Ziemię</a>
+        </article>
+
+        <article class="game-card">
+            <div>
+                <h2>Puzzlaki</h2>
+                <p>Łamigłówki i układanki do rozwiązania bezpośrednio w przeglądarce.</p>
+            </div>
+            <a href="https://fajnepuzzle.pl/puzzlaki/" class="play-btn">Zagraj w Puzzlaki</a>
+        </article>
+
+        <article class="game-card">
+            <div>
+                <h2>6 Kostek</h2>
+                <p>Klasyczna gra w kości w wersji przeglądarkowej.</p>
+            </div>
+            <a href="https://fajnepuzzle.pl/6-kostek/" class="play-btn secondary">Zagraj w 6 Kostek</a>
+        </article>
+    </main>
+</body>
+</html>
