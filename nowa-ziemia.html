@@ -1,0 +1,913 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Nowa Ziemia — Fajne Puzzle</title>
+</head>
+<body>
+<div id="osadnicy-app">
+  <style>
+    #osadnicy-app {
+      box-sizing: border-box;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #181c20;
+      color: #f0f4f8;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 14px;
+      gap: 12px;
+      border-radius: 12px;
+      max-width: 860px;
+      margin: 0 auto;
+    }
+    #osadnicy-app * { box-sizing: border-box; }
+    #osadnicy-app .os-panel {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      width: 100%;
+      background: #242a32;
+      padding: 10px 14px;
+      border-radius: 10px;
+      border: 1px solid #363f4b;
+    }
+    #osadnicy-app .os-stats {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 9px;
+      font-size: 13px;
+      font-weight: 600;
+    }
+    #osadnicy-app .os-controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    #osadnicy-app button {
+      background: #334155 !important;
+      color: #ffffff !important;
+      border: 1px solid #475569 !important;
+      padding: 6px 10px !important;
+      border-radius: 6px !important;
+      cursor: pointer;
+      font-size: 12px !important;
+      font-weight: 600 !important;
+      line-height: 1.2 !important;
+      text-transform: none !important;
+      margin: 0 !important;
+    }
+    #osadnicy-app button:hover { background: #475569 !important; }
+    #osadnicy-app button.active { background: #16a34a !important; border-color: #22c55e !important; }
+    #osadnicy-app button.os-upgrade { background: #b45309 !important; border-color: #f59e0b !important; }
+    #osadnicy-app button.os-military { background: #1d4ed8 !important; border-color: #3b82f6 !important; }
+    #osadnicy-app button.os-danger { background: #991b1b !important; border-color: #ef4444 !important; }
+    #osadnicy-app canvas {
+      background: #2b5e32;
+      border-radius: 10px;
+      border: 2px solid #363f4b;
+      cursor: crosshair;
+      width: 100%;
+      max-width: 800px;
+      height: auto;
+      display: block;
+    }
+    #osadnicy-app .os-hint {
+      font-size: 12px;
+      color: #cbd5e1;
+      text-align: center;
+      line-height: 1.5;
+    }
+  </style>
+
+  <div class="os-panel">
+    <div class="os-stats" id="os-stats">Ładowanie...</div>
+    <div class="os-controls">
+      <button type="button" id="os-modeInspect" class="active">Podgląd</button>
+      <button type="button" id="os-modeFlag">+ Flaga</button>
+      <button type="button" id="os-modeRoad">+ Droga (do sieci)</button>
+      <button type="button" id="os-modeWoodcutter">+ Drwal (2D, 1K)</button>
+      <button type="button" id="os-modeSawmill">+ Tartak (2D, 2K)</button>
+      <button type="button" id="os-modeQuarry">+ Kamieniołom (2D, 1K)</button>
+      <button type="button" id="os-modeFarm">+ Farma (2D, 1K)</button>
+      <button type="button" id="os-modeBakery">+ Piekarnia (2D, 2K)</button>
+      <button type="button" id="os-modeMine">+ Kopalnia (3D, 2K)</button>
+      <button type="button" id="os-modeSmelter">+ Huta (3D, 2K)</button>
+      <button type="button" id="os-modeSmithy">+ Kuźnia (3D, 3K)</button>
+      <button type="button" id="os-modeGuardhouse">+ Strażnica (3D, 3K)</button>
+      <button type="button" id="os-recruitBtn" class="os-military">+ Wojownik (1⚔️, 1🍞)</button>
+      <button type="button" id="os-attackBtn" class="os-danger">⚔️ Atakuj obóz</button>
+      <button type="button" id="os-enemiesToggleBtn" class="os-danger">Wrogowie: WŁ.</button>
+      <button type="button" id="os-upgradeBtn" class="os-upgrade">Awans Lv.2 (6D, 4K)</button>
+      <button type="button" id="os-speedBtn">Prędkość: 1x</button>
+      <button type="button" id="os-refillBtn">+5 Surowców</button>
+    </div>
+  </div>
+
+  <canvas id="os-game" width="800" height="480"></canvas>
+
+  <div class="os-hint" id="os-hint">
+    <b>Starcia i granice:</b> chroń osadę przed czerwonymi najeźdźcami, rekrutuj wojowników i kliknij <b>⚔️ Atakuj obóz</b>!
+  </div>
+
+  <script>
+  (function() {
+    var canvas = document.getElementById("os-game");
+    var statsEl = document.getElementById("os-stats");
+    var hintEl = document.getElementById("os-hint");
+    var upgradeBtn = document.getElementById("os-upgradeBtn");
+    var recruitBtn = document.getElementById("os-recruitBtn");
+    var attackBtn = document.getElementById("os-attackBtn");
+    var enemiesToggleBtn = document.getElementById("os-enemiesToggleBtn");
+    if (!canvas || !statsEl) return;
+
+    var ctx = canvas.getContext("2d");
+    var TILE = 40, COLS = 20, ROWS = 12;
+
+    var buildingSprites = {
+      woodcutter: null,
+      quarry: null
+    };
+
+    function loadAndCutoutSprite(url, key) {
+      var img = new Image();
+      img.crossOrigin = "Anonymous";
+      img.onload = function() {
+        buildingSprites[key] = img;
+        try {
+          var off = document.createElement("canvas");
+          off.width = img.naturalWidth;
+          off.height = img.naturalHeight;
+          var octx = off.getContext("2d");
+          octx.drawImage(img, 0, 0);
+          var imgData = octx.getImageData(0, 0, off.width, off.height);
+          var data = imgData.data;
+          var bgR = data[0], bgG = data[1], bgB = data[2];
+          var minX = off.width, minY = off.height, maxX = 0, maxY = 0;
+
+          for (var i = 0; i < data.length; i += 4) {
+            var r = data[i], g = data[i + 1], b = data[i + 2];
+            var diff = Math.abs(r - bgR) + Math.abs(g - bgG) + Math.abs(b - bgB);
+            if (diff < 28) {
+              data[i + 3] = 0;
+            } else {
+              var px = (i / 4) % off.width;
+              var py = Math.floor((i / 4) / off.width);
+              if (px < minX) minX = px;
+              if (px > maxX) maxX = px;
+              if (py < minY) minY = py;
+              if (py > maxY) maxY = py;
+            }
+          }
+          octx.putImageData(imgData, 0, 0);
+
+          if (maxX > minX && maxY > minY) {
+            var w = maxX - minX + 1;
+            var h = maxY - minY + 1;
+            var cropped = document.createElement("canvas");
+            cropped.width = w;
+            cropped.height = h;
+            cropped.getContext("2d").drawImage(off, minX, minY, w, h, 0, 0, w, h);
+            buildingSprites[key] = cropped;
+          } else {
+            buildingSprites[key] = off;
+          }
+        } catch (e) {
+          buildingSprites[key] = img;
+        }
+      };
+      img.src = url;
+    }
+
+    loadAndCutoutSprite("https://fajnepuzzle.pl/wp-content/uploads/2026/11/Chata-drwala.jpg", "woodcutter");
+    loadAndCutoutSprite("https://fajnepuzzle.pl/wp-content/uploads/2026/11/Chata-kamieniarza.jpg", "quarry");
+
+    var terrain = [];
+    for (var r = 0; r < ROWS; r++) {
+      var rowArr = [];
+      for (var c = 0; c < COLS; c++) {
+        var val = 0;
+        if ((c < 4 || c > 15) && Math.random() < 0.42) val = 1;
+        else if ((r < 2 || r > 9) && c >= 5 && c <= 14 && Math.random() < 0.14) val = 2;
+        else if ((r === 0 || r === ROWS - 1) && c >= 5 && c <= 14 && Math.random() < 0.1) val = 3;
+        rowArr.push(val);
+      }
+      terrain.push(rowArr);
+    }
+    terrain[1][7] = 2; terrain[1][8] = 2; terrain[10][11] = 2; terrain[10][12] = 2;
+    terrain[0][10] = 3; terrain[11][7] = 3;
+
+    var stock = { logs: 4, planks: 10, stone: 8, grain: 3, bread: 4, ore: 3, iron: 1, swords: 2 };
+    var settlementLevel = 1;
+    var MAX_LEVEL = 3;
+    var enemiesEnabled = true;
+    var enemyRaidTimer = 20;
+    var buildMode = "inspect";
+    var speedMultiplier = 1;
+
+    var UPGRADE_COSTS = {
+      1: { planks: 6, stone: 4, iron: 0, label: "6D, 4K" },
+      2: { planks: 10, stone: 8, iron: 3, label: "10D, 8K, 3Ż" }
+    };
+
+    var COSTS = {
+      woodcutter: { planks: 2, stone: 1, label: "Drwal", short: "Drwal" },
+      sawmill: { planks: 2, stone: 2, label: "Tartak", short: "Tartak" },
+      quarry: { planks: 2, stone: 1, label: "Kamieniołom", short: "Kamień" },
+      farm: { planks: 2, stone: 1, label: "Farma", short: "Farma" },
+      bakery: { planks: 2, stone: 2, label: "Piekarnia", short: "Piek." },
+      mine: { planks: 3, stone: 2, label: "Kopalnia", short: "Ruda" },
+      smelter: { planks: 3, stone: 2, label: "Huta", short: "Huta" },
+      smithy: { planks: 3, stone: 3, label: "Kuźnia", short: "Kuźnia" },
+      guardhouse: { planks: 3, stone: 3, label: "Strażnica", short: "Straż." }
+    };
+
+    var flags = [
+      { id: 1, x: 9, y: 6, buildingId: 1, goods: [] },
+      { id: 2, x: 5, y: 5, buildingId: 2, goods: [] },
+      { id: 3, x: 12, y: 7, buildingId: 3, goods: [] },
+      { id: 4, x: 8, y: 3, buildingId: 4, goods: [] }
+    ];
+    var roads = [];
+    var buildings = [
+      { id: 1, type: "warehouse", name: "Mag.", x: 9, y: 5, flagId: 1, timer: 0, bufferIn: 0, bufferOut: 0, garrison: 0, maxGarrison: 0 },
+      { id: 2, type: "woodcutter", name: "Drwal", x: 5, y: 4, flagId: 2, timer: 0, bufferIn: 0, bufferOut: 0, garrison: 0, maxGarrison: 0 },
+      { id: 3, type: "sawmill", name: "Tartak", x: 12, y: 6, flagId: 3, timer: 0, bufferIn: 0, bufferOut: 0, garrison: 0, maxGarrison: 0 },
+      { id: 4, type: "quarry", name: "Kamień", x: 8, y: 2, flagId: 4, timer: 0, bufferIn: 0, bufferOut: 0, garrison: 0, maxGarrison: 0 }
+    ];
+    var enemyCamps = [
+      { id: 1, name: "Obóz W.", x: 17, y: 3, garrison: 2, maxGarrison: 2 },
+      { id: 2, name: "Obóz Z.", x: 2, y: 8, garrison: 2, maxGarrison: 2 }
+    ];
+    var enemies = [
+      { id: 1, x: 16.5, y: 3.5, hp: 2, targetX: 16.5, targetY: 3.5, state: "guard", campId: 1 },
+      { id: 2, x: 2.5, y: 8.5, hp: 2, targetX: 2.5, targetY: 8.5, state: "guard", campId: 2 }
+    ];
+
+    var i;
+    for (i = 0; i < buildings.length; i++) terrain[buildings[i].y][buildings[i].x] = 0;
+    for (i = 0; i < flags.length; i++) terrain[flags[i].y][flags[i].x] = 0;
+    for (i = 0; i < enemyCamps.length; i++) terrain[enemyCamps[i].y][enemyCamps[i].x] = 0;
+
+    function addRoadBetweenFlags(f1, f2) {
+      if (!f1 || !f2 || f1.id === f2.id) return false;
+      for (var k = 0; k < roads.length; k++) {
+        var r0 = roads[k];
+        if ((r0.fromId === f1.id && r0.toId === f2.id) || (r0.fromId === f2.id && r0.toId === f1.id)) return false;
+      }
+      var path = [];
+      var cx = f1.x, cy = f1.y;
+      while (cx !== f2.x) { cx += cx < f2.x ? 1 : -1; path.push({ x: cx, y: cy }); }
+      while (cy !== f2.y) { cy += cy < f2.y ? 1 : -1; path.push({ x: cx, y: cy }); }
+      for (var p = 0; p < path.length; p++) {
+        var pt = path[p];
+        if (terrain[pt.y] && terrain[pt.y][pt.x] !== undefined) terrain[pt.y][pt.x] = 0;
+      }
+      roads.push({ fromId: f1.id, toId: f2.id, path: path });
+      return true;
+    }
+    addRoadBetweenFlags(flags[1], flags[0]);
+    addRoadBetweenFlags(flags[2], flags[0]);
+    addRoadBetweenFlags(flags[3], flags[0]);
+
+    var workers = [
+      { name: "Drwal 1", role: "worker", x: 5.5, y: 4.5, waypoints: [], state: "idle", carrying: null, homeId: 2, meta: null },
+      { name: "Tartacznik 1", role: "worker", x: 12.5, y: 6.5, waypoints: [], state: "idle", carrying: null, homeId: 3, meta: null },
+      { name: "Kamieniarz 1", role: "worker", x: 8.5, y: 2.5, waypoints: [], state: "idle", carrying: null, homeId: 4, meta: null },
+      { name: "Tragarz 1", role: "carrier", x: 7.5, y: 5.5, waypoints: [], state: "idle", carrying: null, homeId: 1, meta: null },
+      { name: "Tragarz 2", role: "carrier", x: 10.5, y: 6.5, waypoints: [], state: "idle", carrying: null, homeId: 1, meta: null },
+      { name: "Tragarz 3", role: "carrier", x: 8.5, y: 4.5, waypoints: [], state: "idle", carrying: null, homeId: 1, meta: null },
+      { name: "Wojownik 1", role: "soldier", x: 9.5, y: 5.5, hp: 3, waypoints: [], state: "idle", carrying: null, homeId: 1, postBuildingId: null, attackCampId: null, meta: null },
+      { name: "Wojownik 2", role: "soldier", x: 8.5, y: 5.5, hp: 3, waypoints: [], state: "idle", carrying: null, homeId: 1, postBuildingId: null, attackCampId: null, meta: null }
+    ];
+
+    function isTileOwned(c, r) {
+      for (var k = 0; k < buildings.length; k++) {
+        var b = buildings[k];
+        if (b.type === "warehouse" && Math.hypot(c - b.x, r - b.y) <= 5.2) return true;
+        if (b.type === "guardhouse" && (b.garrison || 0) > 0 && Math.hypot(c - b.x, r - b.y) <= 3.5 + b.garrison * 1.1) return true;
+      }
+      return false;
+    }
+
+    function isTileEnemy(c, r) {
+      if (!enemiesEnabled) return false;
+      for (var k = 0; k < enemyCamps.length; k++) {
+        var ec = enemyCamps[k];
+        if (ec.garrison > 0 && Math.hypot(c - ec.x, r - ec.y) <= 3.3) return true;
+      }
+      return false;
+    }
+
+    var modeButtons = [
+      ["os-modeInspect", "inspect"],
+      ["os-modeFlag", "flag"],
+      ["os-modeRoad", "road"],
+      ["os-modeWoodcutter", "woodcutter"],
+      ["os-modeSawmill", "sawmill"],
+      ["os-modeQuarry", "quarry"],
+      ["os-modeFarm", "farm"],
+      ["os-modeBakery", "bakery"],
+      ["os-modeMine", "mine"],
+      ["os-modeSmelter", "smelter"],
+      ["os-modeSmithy", "smithy"],
+      ["os-modeGuardhouse", "guardhouse"]
+    ];
+
+    function setMode(mode) {
+      buildMode = mode;
+      for (var k = 0; k < modeButtons.length; k++) {
+        var el = document.getElementById(modeButtons[k][0]);
+        if (el) {
+          if (modeButtons[k][1] === mode) el.className = el.className.indexOf("active") === -1 ? (el.className + " active").trim() : el.className;
+          else el.className = el.className.replace(/\bactive\b/g, "").trim();
+        }
+      }
+    }
+
+    for (var mIdx = 0; mIdx < modeButtons.length; mIdx++) {
+      (function(btnId, mName) {
+        var btn = document.getElementById(btnId);
+        if (btn) btn.onclick = function() { setMode(mName); };
+      })(modeButtons[mIdx][0], modeButtons[mIdx][1]);
+    }
+
+    if (upgradeBtn) {
+      upgradeBtn.onclick = function() {
+        if (settlementLevel >= MAX_LEVEL) return;
+        var req = UPGRADE_COSTS[settlementLevel];
+        if (stock.planks < req.planks || stock.stone < req.stone || stock.iron < req.iron) {
+          if (hintEl) hintEl.innerHTML = "<b>Brak surowców na awans:</b> potrzeba " + req.label + ".";
+          return;
+        }
+        stock.planks -= req.planks; stock.stone -= req.stone; stock.iron -= req.iron;
+        settlementLevel++;
+        upgradeBtn.textContent = settlementLevel >= MAX_LEVEL ? "Osada: MAX Lv.3" : "Awans Lv." + (settlementLevel + 1) + " (" + UPGRADE_COSTS[settlementLevel].label + ")";
+        if (hintEl) hintEl.innerHTML = "<b>Awans!</b> Osada osiągnęła poziom Lv." + settlementLevel + "!";
+      };
+    }
+
+    if (recruitBtn) {
+      recruitBtn.onclick = function() {
+        if (stock.swords < 1 || stock.bread < 1) {
+          if (hintEl) hintEl.innerHTML = "<b>Brak wyposażenia!</b> Potrzeba 1 miecza (⚔️) i 1 chleba (🍞).";
+          return;
+        }
+        stock.swords--; stock.bread--;
+        var n = 1;
+        for (var k = 0; k < workers.length; k++) if (workers[k].role === "soldier") n++;
+        workers.push({ name: "Wojownik " + n, role: "soldier", x: 9.5, y: 5.5, hp: 3, waypoints: [], state: "idle", carrying: null, homeId: 1, postBuildingId: null, attackCampId: null, meta: null });
+        if (hintEl) hintEl.innerHTML = "<b>Nowy wojownik!</b> Wojownik #" + n + " dołączył do armii.";
+      };
+    }
+
+    if (attackBtn) {
+      attackBtn.onclick = function() {
+        if (!enemiesEnabled) return;
+        var camp = null;
+        for (var k = 0; k < enemyCamps.length; k++) {
+          if (enemyCamps[k].garrison > 0) { camp = enemyCamps[k]; break; }
+        }
+        if (!camp) { if (hintEl) hintEl.innerHTML = "<b>Zwycięstwo!</b> Wszystkie wrogie obozy zdobyte!"; return; }
+        var freeCount = 0;
+        for (var wIdx = 0; wIdx < workers.length; wIdx++) {
+          var sw = workers[wIdx];
+          if (sw.role === "soldier" && !sw.postBuildingId) {
+            sw.attackCampId = camp.id;
+            sw.state = "idle";
+            freeCount++;
+          }
+        }
+        if (!freeCount) { if (hintEl) hintEl.innerHTML = "<b>Brak wolnych wojowników!</b> Wyszkol wojowników (<b>+ Wojownik</b>)."; return; }
+        if (hintEl) hintEl.innerHTML = "<b>Atak!</b> Wysłano " + freeCount + " wojowników na <b>" + camp.name + "</b>!";
+      };
+    }
+
+    if (enemiesToggleBtn) {
+      enemiesToggleBtn.onclick = function() {
+        enemiesEnabled = !enemiesEnabled;
+        enemiesToggleBtn.textContent = enemiesEnabled ? "Wrogowie: WŁ." : "Wrogowie: WYŁ.";
+      };
+    }
+
+    var speedBtn = document.getElementById("os-speedBtn");
+    if (speedBtn) {
+      speedBtn.onclick = function() {
+        speedMultiplier = speedMultiplier === 1 ? 2 : 1;
+        speedBtn.textContent = "Prędkość: " + speedMultiplier + "x";
+      };
+    }
+
+    var refillBtn = document.getElementById("os-refillBtn");
+    if (refillBtn) {
+      refillBtn.onclick = function() {
+        stock.logs += 5; stock.planks += 5; stock.stone += 5; stock.grain += 5;
+        stock.bread += 5; stock.ore += 5; stock.iron += 5; stock.swords += 3;
+      };
+    }
+
+    function isOccupied(gx, gy) {
+      for (var k = 0; k < buildings.length; k++) if (buildings[k].x === gx && buildings[k].y === gy) return true;
+      for (var f = 0; f < flags.length; f++) if (flags[f].x === gx && flags[f].y === gy) return true;
+      return false;
+    }
+
+    canvas.addEventListener("click", function(e) {
+      var rect = canvas.getBoundingClientRect();
+      var px = (e.clientX - rect.left) * (canvas.width / rect.width);
+      var py = (e.clientY - rect.top) * (canvas.height / rect.height);
+      var col = Math.floor(px / TILE), row = Math.floor(py / TILE);
+      if (col < 0 || col >= COLS || row < 0 || row >= ROWS || buildMode === "inspect") return;
+
+      if (buildMode === "flag") {
+        if (!isOccupied(col, row)) {
+          terrain[row][col] = 0;
+          flags.push({ id: flags.length + 1, x: col, y: row, buildingId: null, goods: [] });
+        }
+        setMode("inspect");
+        return;
+      }
+
+      if (buildMode === "road") {
+        var gx = px / TILE, gy = py / TILE;
+        var clicked = null, bestD = 1.6;
+        for (var f = 0; f < flags.length; f++) {
+          var d = Math.hypot(flags[f].x + 0.5 - gx, flags[f].y + 0.5 - gy);
+          if (d < bestD) { bestD = d; clicked = flags[f]; }
+        }
+        var whFlag = flags[0];
+        for (var wf = 0; wf < flags.length; wf++) if (flags[wf].buildingId === 1) { whFlag = flags[wf]; break; }
+        if (clicked && whFlag && clicked.id !== whFlag.id) addRoadBetweenFlags(clicked, whFlag);
+        setMode("inspect");
+        return;
+      }
+
+      if (isTileEnemy(col, row)) {
+        if (hintEl) hintEl.innerHTML = "<b>Teren wroga!</b> Najpierw zdobądź obóz (<b>⚔️ Atakuj obóz</b>).";
+        return;
+      }
+      if (isOccupied(col, row)) return;
+
+      var cost = COSTS[buildMode];
+      if (!cost || stock.planks < cost.planks || stock.stone < cost.stone) {
+        if (hintEl && cost) hintEl.innerHTML = "<b>Za mało surowców!</b> Potrzeba: " + cost.planks + "D, " + cost.stone + "K.";
+        return;
+      }
+      stock.planks -= cost.planks; stock.stone -= cost.stone;
+      terrain[row][col] = 0;
+
+      var newId = buildings.length + 1;
+      var newFlag = null;
+      var dirs = [{ x: col, y: row + 1 }, { x: col + 1, y: row }, { x: col, y: row - 1 }, { x: col - 1, y: row }];
+      for (var dIdx = 0; dIdx < dirs.length; dIdx++) {
+        var p = dirs[dIdx];
+        if (p.x >= 0 && p.x < COLS && p.y >= 0 && p.y < ROWS && !isOccupied(p.x, p.y)) {
+          terrain[p.y][p.x] = 0;
+          newFlag = { id: flags.length + 1, x: p.x, y: p.y, buildingId: newId, goods: [] };
+          flags.push(newFlag);
+          break;
+        }
+      }
+
+      var isGuard = buildMode === "guardhouse";
+      buildings.push({ id: newId, type: buildMode, name: cost.short, x: col, y: row, flagId: newFlag ? newFlag.id : null, timer: 0, bufferIn: 0, bufferOut: 0, garrison: 0, maxGarrison: isGuard ? 3 : 0 });
+
+      if (!isGuard) {
+        workers.push({ name: cost.label + " " + newId, role: "worker", x: col + 0.5, y: row + 0.5, waypoints: [], state: "idle", carrying: null, homeId: newId, meta: null });
+        workers.push({ name: "Tragarz " + (workers.length + 1), role: "carrier", x: (newFlag ? newFlag.x : col) + 0.5, y: (newFlag ? newFlag.y : row) + 0.5, waypoints: [], state: "idle", carrying: null, homeId: 1, meta: null });
+      }
+      setMode("inspect");
+    });
+
+    function findNearestTile(fx, fy, tType) {
+      var best = null, bestD = Infinity;
+      for (var rr = 0; rr < ROWS; rr++) {
+        for (var cc = 0; cc < COLS; cc++) {
+          if (terrain[rr][cc] === tType) {
+            var d = Math.hypot(cc + 0.5 - fx, rr + 0.5 - fy);
+            if (d < bestD) { bestD = d; best = { x: cc + 0.5, y: rr + 0.5, gx: cc, gy: rr }; }
+          }
+        }
+      }
+      return best;
+    }
+
+    function getRoadWaypoints(f1, f2) {
+      var rd = null;
+      for (var k = 0; k < roads.length; k++) {
+        var r0 = roads[k];
+        if ((r0.fromId === f1.id && r0.toId === f2.id) || (r0.fromId === f2.id && r0.toId === f1.id)) { rd = r0; break; }
+      }
+      if (!rd) return [{ x: f2.x + 0.5, y: f2.y + 0.5 }];
+      var pts = rd.fromId === f1.id ? rd.path.slice(0) : rd.path.slice(0).reverse();
+      var out = [];
+      for (var p = 0; p < pts.length; p++) out.push({ x: pts[p].x + 0.5, y: pts[p].y + 0.5 });
+      return out;
+    }
+
+    function nextFlagTowardWarehouse(fid) {
+      var whFlag = flags[0];
+      for (var wf = 0; wf < flags.length; wf++) if (flags[wf].buildingId === 1) { whFlag = flags[wf]; break; }
+      if (!whFlag || fid === whFlag.id) return null;
+      var nbs = [];
+      for (var k = 0; k < roads.length; k++) {
+        var r0 = roads[k];
+        if (r0.fromId === fid) {
+          for (var f = 0; f < flags.length; f++) if (flags[f].id === r0.toId) nbs.push(flags[f]);
+        } else if (r0.toId === fid) {
+          for (var f2 = 0; f2 < flags.length; f2++) if (flags[f2].id === r0.fromId) nbs.push(flags[f2]);
+        }
+      }
+      if (!nbs.length) return null;
+      var best = nbs[0], bestDist = Math.hypot(best.x - whFlag.x, best.y - whFlag.y);
+      for (var n = 1; n < nbs.length; n++) {
+        var dist = Math.hypot(nbs[n].x - whFlag.x, nbs[n].y - whFlag.y);
+        if (dist < bestDist) { bestDist = dist; best = nbs[n]; }
+      }
+      return best;
+    }
+
+    function updateAll(dt) {
+      var bonus = 1 + (settlementLevel - 1) * 0.2;
+
+      for (var bIdx = 0; bIdx < buildings.length; bIdx++) {
+        var b = buildings[bIdx];
+        if (b.type === "sawmill" || b.type === "bakery" || b.type === "smelter" || b.type === "smithy") {
+          var dur = b.type === "sawmill" ? 3.0 : b.type === "bakery" ? 3.2 : b.type === "smelter" ? 3.6 : 4.0;
+          if (b.bufferIn > 0 && b.bufferOut < 4) {
+            b.timer += dt * bonus;
+            if (b.timer >= dur) { b.timer = 0; b.bufferIn--; b.bufferOut++; }
+          } else b.timer = 0;
+        }
+      }
+
+      if (Math.random() < dt * 0.28) {
+        var rc = Math.floor(Math.random() * COLS), rr = Math.floor(Math.random() * ROWS);
+        if (!isOccupied(rc, rr) && terrain[rr][rc] === 0 && (rc < 4 || rc > 15)) terrain[rr][rc] = 1;
+      }
+
+      if (enemiesEnabled) {
+        enemyRaidTimer -= dt;
+        if (enemyRaidTimer <= 0) {
+          enemyRaidTimer = 26;
+          var active = [];
+          for (var ecIdx = 0; ecIdx < enemyCamps.length; ecIdx++) if (enemyCamps[ecIdx].garrison > 0) active.push(enemyCamps[ecIdx]);
+          if (active.length && enemies.length < 5) {
+            var camp = active[Math.floor(Math.random() * active.length)];
+            enemies.push({ id: Math.random(), x: camp.x + 0.5, y: camp.y + 0.5, hp: 2, targetX: 9.5, targetY: 5.5, state: "raid", campId: camp.id });
+            if (hintEl) hintEl.innerHTML = "<b>Alarm!</b> Najeźdźca wyruszył z <b>" + camp.name + "</b>!";
+          }
+        }
+
+        for (var eIdx = enemies.length - 1; eIdx >= 0; eIdx--) {
+          var en = enemies[eIdx];
+          var fought = false;
+          for (var wIdx = workers.length - 1; wIdx >= 0; wIdx--) {
+            var sw = workers[wIdx];
+            if (sw.role !== "soldier") continue;
+            if (Math.hypot(sw.x - en.x, sw.y - en.y) < 0.65) {
+              fought = true;
+              en.hp -= dt * 1.6;
+              sw.hp = (sw.hp || 3) - dt * 1.1;
+              if (sw.hp <= 0) {
+                if (sw.postBuildingId) {
+                  for (var pbIdx = 0; pbIdx < buildings.length; pbIdx++) {
+                    if (buildings[pbIdx].id === sw.postBuildingId && buildings[pbIdx].garrison > 0) buildings[pbIdx].garrison--;
+                  }
+                }
+                workers.splice(wIdx, 1);
+              }
+              if (en.hp <= 0) {
+                enemies.splice(eIdx, 1);
+                if (hintEl) hintEl.innerHTML = "<b>Wróg pokonany!</b>";
+              }
+              break;
+            }
+          }
+          if (fought || en.hp <= 0) continue;
+          if (en.state === "raid") {
+            var dx = en.targetX - en.x, dy = en.targetY - en.y, dist = Math.hypot(dx, dy);
+            if (dist > 0.2) { en.x += (dx / dist) * 1.35 * dt; en.y += (dy / dist) * 1.35 * dt; }
+            else {
+              if (stock.planks > 0) stock.planks--;
+              en.state = "guard";
+              for (var cIdx = 0; cIdx < enemyCamps.length; cIdx++) {
+                if (enemyCamps[cIdx].id === en.campId) {
+                  en.x = enemyCamps[cIdx].x + 0.5;
+                  en.y = enemyCamps[cIdx].y + 0.5;
+                }
+              }
+            }
+          }
+        }
+      }
+
+      var whFlag = flags[0];
+      for (var wf = 0; wf < flags.length; wf++) if (flags[wf].buildingId === 1) { whFlag = flags[wf]; break; }
+      var speed = 2.6 * bonus;
+
+      var outMap = { woodcutter: "log", quarry: "stone", farm: "grain", sawmill: "plank", bakery: "bread", smelter: "iron", smithy: "sword", mine: "ore" };
+      var stockMap = { log: "logs", plank: "planks", stone: "stone", grain: "grain", bread: "bread", ore: "ore", iron: "iron", sword: "swords" };
+
+      for (var k = 0; k < workers.length; k++) {
+        var w = workers[k];
+        if (w.state === "idle") {
+          if (w.role === "soldier") {
+            if (enemiesEnabled && w.attackCampId) {
+              var atkCamp = null;
+              for (var ac = 0; ac < enemyCamps.length; ac++) if (enemyCamps[ac].id === w.attackCampId && enemyCamps[ac].garrison > 0) atkCamp = enemyCamps[ac];
+              if (atkCamp) { w.waypoints = [{ x: atkCamp.x + 0.5, y: atkCamp.y + 0.5 }]; w.meta = { action: "assault_camp", camp: atkCamp }; w.state = "moving"; continue; }
+              w.attackCampId = null;
+            }
+            if (enemiesEnabled && !w.postBuildingId) {
+              var raider = null;
+              for (var rdIdx = 0; rdIdx < enemies.length; rdIdx++) if (enemies[rdIdx].state === "raid") { raider = enemies[rdIdx]; break; }
+              if (raider) { w.waypoints = [{ x: raider.x, y: raider.y }]; w.meta = { action: "patrol" }; w.state = "moving"; continue; }
+            }
+            if (w.postBuildingId) {
+              var post = null;
+              for (var pIdx = 0; pIdx < buildings.length; pIdx++) if (buildings[pIdx].id === w.postBuildingId) post = buildings[pIdx];
+              if (post) {
+                var ang = performance.now() / 800 + w.homeId;
+                w.waypoints = [{ x: post.x + 0.5 + Math.cos(ang) * 0.35, y: post.y + 0.5 + Math.sin(ang) * 0.35 }];
+                w.meta = { action: "patrol" }; w.state = "moving"; continue;
+              }
+            }
+            var openG = null;
+            for (var gIdx = 0; gIdx < buildings.length; gIdx++) {
+              if (buildings[gIdx].type === "guardhouse" && (buildings[gIdx].garrison || 0) < (buildings[gIdx].maxGarrison || 3)) { openG = buildings[gIdx]; break; }
+            }
+            if (openG) { w.waypoints = [{ x: openG.x + 0.5, y: openG.y + 0.5 }]; w.meta = { action: "garrison", targetBuilding: openG }; w.state = "moving"; continue; }
+            w.waypoints = [{ x: 8 + Math.random() * 3, y: 4 + Math.random() * 3 }]; w.meta = { action: "patrol" }; w.state = "moving"; continue;
+          }
+
+          if (w.role === "worker") {
+            var home = null;
+            for (var hIdx = 0; hIdx < buildings.length; hIdx++) if (buildings[hIdx].id === w.homeId) home = buildings[hIdx];
+            if (!home) continue;
+            var hFlag = null;
+            for (var hfIdx = 0; hfIdx < flags.length; hfIdx++) if (flags[hfIdx].id === home.flagId) hFlag = flags[hfIdx];
+
+            if (home.bufferOut > 0 && hFlag) {
+              home.bufferOut--;
+              w.carrying = outMap[home.type];
+              w.waypoints = [{ x: hFlag.x + 0.5, y: hFlag.y + 0.5 }];
+              w.meta = { action: "put_flag", flag: hFlag }; w.state = "moving"; continue;
+            }
+
+            if (home.type === "woodcutter") {
+              var t1 = findNearestTile(w.x, w.y, 1);
+              if (t1) { w.waypoints = [{ x: t1.x, y: t1.y }]; w.meta = { action: "work_tile", gx: t1.gx, gy: t1.gy, home: home }; w.state = "moving"; }
+            } else if (home.type === "quarry") {
+              var t2 = findNearestTile(w.x, w.y, 2);
+              if (t2) { w.waypoints = [{ x: t2.x, y: t2.y }]; w.meta = { action: "work_tile", gx: t2.gx, gy: t2.gy, home: home }; w.state = "moving"; }
+            } else if (home.type === "farm") {
+              w.waypoints = [{ x: home.x + 0.5, y: home.y + 0.5 }]; w.meta = { action: "harvest", home: home }; w.state = "moving";
+            } else if (home.type === "mine" && stock.bread > 0) {
+              var t3 = findNearestTile(w.x, w.y, 3);
+              if (t3) { stock.bread--; w.waypoints = [{ x: t3.x, y: t3.y }]; w.meta = { action: "work_tile", gx: t3.gx, gy: t3.gy, home: home }; w.state = "moving"; }
+            } else if ((home.type === "sawmill" || home.type === "bakery" || home.type === "smelter" || home.type === "smithy") && home.bufferIn < 3 && hFlag) {
+              var need = home.type === "sawmill" ? "log" : home.type === "bakery" ? "grain" : home.type === "smelter" ? "ore" : "iron";
+              var idx = hFlag.goods.indexOf(need);
+              if (idx !== -1) {
+                hFlag.goods.splice(idx, 1);
+                w.carrying = need;
+                w.waypoints = [{ x: home.x + 0.5, y: home.y + 0.5 }];
+                w.meta = { action: "put_in", home: home }; w.state = "moving";
+              }
+            }
+            continue;
+          }
+
+          if (w.role === "carrier") {
+            var chains = [
+              { type: "sawmill", good: "log", key: "logs" },
+              { type: "bakery", good: "grain", key: "grain" },
+              { type: "smelter", good: "ore", key: "ore" },
+              { type: "smithy", good: "iron", key: "iron" }
+            ];
+            var dispatched = false;
+            for (var chIdx = 0; chIdx < chains.length; chIdx++) {
+              var ch = chains[chIdx];
+              for (var nbIdx = 0; nbIdx < buildings.length; nbIdx++) {
+                var nb = buildings[nbIdx];
+                if (nb.type === ch.type && nb.bufferIn < 2 && stock[ch.key] > 0 && whFlag && nb.flagId) {
+                  var bf = null;
+                  for (var bfIdx = 0; bfIdx < flags.length; bfIdx++) if (flags[bfIdx].id === nb.flagId) bf = flags[bfIdx];
+                  if (bf && bf.goods.length < 3) {
+                    stock[ch.key]--;
+                    w.carrying = ch.good;
+                    w.waypoints = [{ x: whFlag.x + 0.5, y: whFlag.y + 0.5 }].concat(getRoadWaypoints(whFlag, bf));
+                    w.meta = { action: "deliver", flag: bf }; w.state = "moving";
+                    dispatched = true; break;
+                  }
+                }
+              }
+              if (dispatched) break;
+            }
+            if (dispatched) continue;
+
+            for (var fIdx = 0; fIdx < flags.length; fIdx++) {
+              var fl = flags[fIdx];
+              if (fl.goods.length > 0 && whFlag && fl.id !== whFlag.id) {
+                var nextF = nextFlagTowardWarehouse(fl.id) || whFlag;
+                var taken = fl.goods.shift();
+                w.carrying = taken;
+                w.waypoints = [{ x: fl.x + 0.5, y: fl.y + 0.5 }].concat(getRoadWaypoints(fl, nextF));
+                w.meta = { action: "to_wh", targetFlag: nextF }; w.state = "moving";
+                break;
+              }
+            }
+          }
+        } else if (w.state === "moving" && w.waypoints.length > 0) {
+          var wp = w.waypoints[0];
+          var mdx = wp.x - w.x, mdy = wp.y - w.y, mdist = Math.hypot(mdx, mdy);
+          if (mdist <= speed * dt) {
+            w.x = wp.x; w.y = wp.y; w.waypoints.shift();
+          } else {
+            w.x += (mdx / mdist) * speed * dt;
+            w.y += (mdy / mdist) * speed * dt;
+          }
+
+          if (w.waypoints.length === 0) {
+            var meta = w.meta || {};
+            if (meta.action === "put_flag" && meta.flag) {
+              if (w.carrying && meta.flag.goods.length < 4) meta.flag.goods.push(w.carrying);
+              w.carrying = null; w.state = "idle";
+            } else if (meta.action === "work_tile") {
+              if (meta.home && meta.home.bufferOut < 4) meta.home.bufferOut++;
+              if (terrain[meta.gy] && terrain[meta.gy][meta.gx] === 1 && Math.random() < 0.65) terrain[meta.gy][meta.gx] = 0;
+              w.state = "idle";
+            } else if (meta.action === "harvest") {
+              if (meta.home && meta.home.bufferOut < 4) meta.home.bufferOut++;
+              w.state = "idle";
+            } else if (meta.action === "put_in" && meta.home) {
+              meta.home.bufferIn++; w.carrying = null; w.state = "idle";
+            } else if (meta.action === "deliver" && meta.flag) {
+              if (w.carrying && meta.flag.goods.length < 4) meta.flag.goods.push(w.carrying);
+              w.carrying = null; w.state = "idle";
+            } else if (meta.action === "to_wh") {
+              if (w.carrying) {
+                var sk = stockMap[w.carrying];
+                if (sk && stock[sk] !== undefined) stock[sk]++;
+              }
+              w.carrying = null; w.state = "idle";
+            } else if (meta.action === "garrison" && meta.targetBuilding) {
+              if ((meta.targetBuilding.garrison || 0) < (meta.targetBuilding.maxGarrison || 3)) {
+                meta.targetBuilding.garrison = (meta.targetBuilding.garrison || 0) + 1;
+                w.postBuildingId = meta.targetBuilding.id;
+              }
+              w.state = "idle";
+            } else if (meta.action === "assault_camp" && meta.camp) {
+              if (meta.camp.garrison > 0) {
+                meta.camp.garrison--;
+                for (var ei = enemies.length - 1; ei >= 0; ei--) {
+                  if (enemies[ei].campId === meta.camp.id) { enemies.splice(ei, 1); break; }
+                }
+                if (hintEl) hintEl.innerHTML = "<b>Obóz zdobyty!</b> Zdobyto <b>" + meta.camp.name + "</b>!";
+              }
+              w.attackCampId = null; w.state = "idle";
+            } else {
+              w.state = "idle";
+            }
+          }
+        }
+      }
+    }
+
+    function drawAll() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      for (var r = 0; r < ROWS; r++) {
+        for (var c = 0; c < COLS; c++) {
+          ctx.fillStyle = isTileEnemy(c, r) ? "#4b2428" : (isTileOwned(c, r) ? "#336d3b" : "#2b5e32");
+          ctx.fillRect(c * TILE, r * TILE, TILE - 1, TILE - 1);
+
+          var t = terrain[r][c];
+          if (t === 1) {
+            ctx.fillStyle = "#166534";
+            ctx.beginPath();
+            ctx.arc(c * TILE + 20, r * TILE + 20, 11, 0, Math.PI * 2);
+            ctx.fill();
+          } else if (t === 2) {
+            ctx.fillStyle = "#94a3b8";
+            ctx.beginPath();
+            ctx.moveTo(c * TILE + 8, r * TILE + 30);
+            ctx.lineTo(c * TILE + 20, r * TILE + 10);
+            ctx.lineTo(c * TILE + 32, r * TILE + 30);
+            ctx.closePath();
+            ctx.fill();
+          } else if (t === 3) {
+            ctx.fillStyle = "#f59e0b";
+            ctx.beginPath();
+            ctx.arc(c * TILE + 20, r * TILE + 20, 8, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      }
+
+      ctx.strokeStyle = "#d6b47c";
+      ctx.lineWidth = 4;
+      for (var rd = 0; rd < roads.length; rd++) {
+        var pts = roads[rd].path;
+        if (!pts.length) continue;
+        ctx.beginPath();
+        ctx.moveTo(pts[0].x * TILE + 20, pts[0].y * TILE + 20);
+        for (var p = 1; p < pts.length; p++) ctx.lineTo(pts[p].x * TILE + 20, pts[p].y * TILE + 20);
+        ctx.stroke();
+      }
+
+      for (var b = 0; b < buildings.length; b++) {
+        var bld = buildings[b];
+        var bx = bld.x * TILE, by = bld.y * TILE;
+        var sp = buildingSprites[bld.type];
+        if (sp) {
+          ctx.drawImage(sp, bx + 2, by + 2, TILE - 4, TILE - 4);
+        } else {
+          ctx.fillStyle = bld.type === "warehouse" ? "#b45309" : (bld.type === "guardhouse" ? "#1d4ed8" : "#475569");
+          ctx.fillRect(bx + 4, by + 4, TILE - 8, TILE - 8);
+        }
+        ctx.fillStyle = "#ffffff";
+        ctx.font = "bold 10px sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(bld.name, bx + 20, by + 36);
+      }
+
+      for (var f = 0; f < flags.length; f++) {
+        var fl = flags[f];
+        ctx.fillStyle = "#f8fafc";
+        ctx.fillRect(fl.x * TILE + 18, fl.y * TILE + 12, 3, 16);
+        ctx.fillStyle = "#ef4444";
+        ctx.beginPath();
+        ctx.moveTo(fl.x * TILE + 21, fl.y * TILE + 12);
+        ctx.lineTo(fl.x * TILE + 31, fl.y * TILE + 16);
+        ctx.lineTo(fl.x * TILE + 21, fl.y * TILE + 20);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      for (var ec = 0; ec < enemyCamps.length; ec++) {
+        var camp = enemyCamps[ec];
+        ctx.fillStyle = camp.garrison > 0 ? "#991b1b" : "#475569";
+        ctx.fillRect(camp.x * TILE + 5, camp.y * TILE + 5, TILE - 10, TILE - 10);
+        ctx.fillStyle = "#ffffff";
+        ctx.font = "bold 9px sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(camp.name + " (" + camp.garrison + ")", camp.x * TILE + 20, camp.y * TILE + 35);
+      }
+
+      for (var e = 0; e < enemies.length; e++) {
+        var en = enemies[e];
+        ctx.fillStyle = "#ef4444";
+        ctx.beginPath();
+        ctx.arc(en.x * TILE, en.y * TILE, 6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      for (var w = 0; w < workers.length; w++) {
+        var wk = workers[w];
+        ctx.fillStyle = wk.role === "soldier" ? "#38bdf8" : (wk.role === "carrier" ? "#facc15" : "#fde68a");
+        ctx.beginPath();
+        ctx.arc(wk.x * TILE, wk.y * TILE, 5.5, 0, Math.PI * 2);
+        ctx.fill();
+        if (wk.carrying) {
+          ctx.fillStyle = "#ffffff";
+          ctx.beginPath();
+          ctx.arc(wk.x * TILE, wk.y * TILE - 7, 3, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      var soldiersCount = 0;
+      for (var s = 0; s < workers.length; s++) if (workers[s].role === "soldier") soldiersCount++;
+
+      statsEl.innerHTML =
+        "<span>Lv." + settlementLevel + "</span>" +
+        "<span>🪵 " + stock.logs + "</span>" +
+        "<span>🪚 " + stock.planks + "</span>" +
+        "<span>🪨 " + stock.stone + "</span>" +
+        "<span>🌾 " + stock.grain + "</span>" +
+        "<span>🍞 " + stock.bread + "</span>" +
+        "<span>⛏️ " + stock.ore + "</span>" +
+        "<span>🔩 " + stock.iron + "</span>" +
+        "<span>⚔️ " + stock.swords + "</span>" +
+        "<span>🛡️ " + soldiersCount + "</span>";
+    }
+
+    var lastTime = performance.now();
+    function loop(now) {
+      var dt = Math.min(0.1, (now - lastTime) / 1000) * speedMultiplier;
+      lastTime = now;
+      updateAll(dt);
+      drawAll();
+      requestAnimationFrame(loop);
+    }
+    requestAnimationFrame(loop);
+  })();
+  </script>
+</div>
+</body>
+</html>
